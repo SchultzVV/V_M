@@ -227,15 +227,7 @@
 
   <!-- ── Nav ── -->
   <div class="def-catalogue" style="padding-bottom:0;">
-    <nav class="nav-buttons">
-      <button class="nav-btn" onclick="window.location.href='/'">Todos</button>
-      <button class="nav-btn" onclick="window.location.href='/secao1'">Casa &amp; Decoração</button>
-      <button class="nav-btn" onclick="window.location.href='/secao2'">Moda &amp; Estilo</button>
-      <button class="nav-btn" onclick="window.location.href='/secao3'">Eletrônicos</button>
-      <button class="nav-btn" onclick="window.location.href='/secao4'">PetShop</button>
-      <button class="nav-btn" onclick="window.location.href='/secao5'">Esportes</button>
-      <button class="nav-btn active" onclick="window.location.href='/ai/'">✦ Assistente</button>
-    </nav>
+    {% with nav_active='ai' %}{% include '_nav.html' %}{% endwith %}
   </div>
 
   <!-- ── Chat ── -->

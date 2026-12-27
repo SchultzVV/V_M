@@ -154,8 +154,9 @@ ML em `list_to_verify.json`.
 | `instagram_poster_agent` | gera imagem 1080×1080 (Pillow/cv2) e publica | orquestrador | usa **`instagrapi`** (não oficial, usuário/senha); login real falha (`docs/instagram/INSTAGRAM_STATUS.md`) |
 | `instagram_orchestrator` | LangGraph decide → enrich → post | `POST /instagram/post[/auto]`, `make instagram-post` | roda, mas com os defeitos acima |
 
-`agents/*.agent.md` (backend, frontend, techlead, tunelador) são prompts
-para agentes de IA de desenvolvimento, não runtime.
+`agents/*.agent.md` (backend, frontend, techlead, tunelador) eram prompts
+para agentes de IA de desenvolvimento, não runtime. Nenhuma ferramenta os lê;
+foram substituídos em 2026-10-22 por `.claude/agents/` (ver §7 e §8).
 
 ### 2.7 Instagram (o que existe)
 
@@ -194,8 +195,47 @@ Em uso: `DATABASE_URL`/`POSTGRES_*`, `MINIO_*`, `MEDIA_TOKEN`, `REDIS_HOST/PORT`
 Planejadas (Graph API): `META_APP_ID/SECRET`, `IG_USER_ID`, `IG_ACCESS_TOKEN`,
 `PUBLIC_BASE_URL`.
 
-Tokens OAuth do ML ficam em `services/site/config/ml_tokens.json` — **o
-arquivo está rastreado no git e com diff pendente**. Ver §7.
+Tokens OAuth do ML ficam em `services/site/config/ml_tokens.json`, fora do
+git desde o commit `8b7e6c3` (F0) e no `.gitignore`. Ver §7.
+
+### 2.10 Detalhes operacionais não óbvios (resgatados de `agents/` em 2026-10-22)
+
+- `serve-cloudflare` aponta o túnel para `https://127.0.0.1:5555` (Flask direto)
+  e sobe só db/minio/redis/site; só `serve-frontend-public` usa o Nginx 443.
+  `/tmp/cf_active_url.txt`: 1ª linha é a URL, 2ª linha `backend|frontend`.
+- `scripts/tunnel-manager.sh` imprime a URL em stderr: não redirecione com
+  `2>&1` nem filtre antes do `grep -oP`.
+- Token ML: `serve-cloudflare` testa o access token cru (6 h) e não tenta
+  refresh; `make check-tokens` só imprime o arquivo. O teste real é
+  `GET /auth/mercadolivre/status`, que renova sozinho via
+  `get_valid_access_token()`. Os scripts de prepare leem o arquivo sem renovar.
+- Nginx (`nginx/nginx-react.conf`) usa `set $flask_backend` + `resolver
+  127.0.0.11 valid=10s`: rebuild do Flask não exige restart do Nginx. Proxia só
+  `/health`, `/api`, `/auth`, `/webhook`, `/media`→minio e
+  `catalogo|secao1-5|ai`; o resto vai para o React. O Flask não tem `/health`
+  (só `/webhook/health`).
+- `services/site` é bind mount em `/app`: templates e `static/` mudam ao vivo
+  (`debug=True`); código Python exige `docker restart site`. React exige
+  `make frontend-build` + Nginx (`make refresh`). Vite dev faz proxy para
+  `https://localhost:443`, não para o Flask.
+- Barra de navegação Jinja: partial `templates/_nav.html` (hambúrguer + painel
+  lateral com categorias e subcategorias); cada página faz
+  `{% with nav_active='secaoN' %}{% include '_nav.html' %}{% endwith %}`;
+  `?sub=<chave>` abre a seção já filtrada. A lista de subcategorias vive no
+  partial e precisa bater com os chips de `secaoN.html` e com
+  `frontend/src/data/subtags.ts` (três cópias; unificar na F1).
+- `Product.to_dict()` expõe `oldPrice` (string) e não `old_price`; a rota
+  `/produto/<id>` normaliza os dois para float antes do template e do
+  `seo_service`.
+- `/api/products` responde `{items, total, page, pages, limit}`; o JS legado
+  usa `data.items || data`. `frontend/src/services/productService.ts` chama
+  POST/PUT/DELETE `/api/products`, que não existem no Flask (F1).
+- Scripts via stdin no container: `docker exec -i site python - < arquivo.py`
+  (sem `-i` o stdin não chega). Playwright + Chromium já estão na imagem;
+  emojis saem como quadrados por falta de fonte, só no screenshot.
+- Testes: `make test-unit` roda `pytest tests/unit` dentro do container (o
+  host não tem as deps); o CI faz o mesmo com pip. Um hook do Claude Code
+  repete os testes a cada edição de `.py` em `services/site`.
 
 ---
 
@@ -210,6 +250,8 @@ make serve-cloudflare            # sobe db minio redis site, abre túnel, imprim
 make check-tokens                # access/refresh presentes? se não, abra o link impresso acima
 make serve-frontend-public       # opcional: build React + Nginx 443 no mesmo túnel
 make links                       # URLs ativas (site, API, callback ML, MinIO console)
+make test-unit                   # testes unitários dentro do container (o CI roda o mesmo)
+#    /verificar-site no Claude Code: renderiza as páginas Jinja e tira screenshots no container
 
 # 1. Preparar um produto (interativo: pede categoria 1-6 e subcategoria)
 make prepare-ml     URL="https://meli.la/xxxx"            # ML: API + OCR; gera staging/<tag>/<sub>/<slug>_<ts>.json
@@ -354,10 +396,11 @@ monólito estar limpo.
 - Leia este arquivo e `docs/estado-atual.html` antes de mexer. Trabalhe só
   em `/home/v/Desktop/V_M`.
 - **Segredos**: nunca commitar `services/site/config/ml_tokens.json`,
-  `config/instagram_session.json`, `*.pem`, `.env*`. Antes do próximo
-  commit, tirar `ml_tokens.json` do índice (`git rm --cached`) e adicionar
-  ao `.gitignore`; avisar o usuário para rotacionar `ML_CLIENT_SECRET` e os
-  tokens no DevCenter.
+  `config/instagram_session.json`, `*.pem`, `.env*`. O `ml_tokens.json` já
+  saiu do índice (commit `8b7e6c3`); `services/site/*.pem.bak` e
+  `legacy/misc/*.pem` ainda estão rastreados (F0: `git rm --cached` e
+  rotacionar `ML_CLIENT_SECRET` e os tokens no DevCenter). O hook
+  `.claude/hooks/bloqueia-segredos.sh` nega `git add/commit` desses arquivos.
 - Não edite `legacy/`, `*.bak`, `*copy*`, nem os MDs de diagnóstico da raiz
   (`DIAGNOSTICO_*`, `SOLUCAO_*`, `IMPLEMENTACAO_*`, `ORGANIZE_TAGS_*`,
   `RESTAGE_*`, `DEBUG_*`, `OPCAO_B_SUMMARY.sh`): são lixo a arquivar na F0.
@@ -368,8 +411,15 @@ monólito estar limpo.
   todo comando de operador entra na §3 e no `make help`.
 - Integrações só por API oficial. **Proibido** `instagrapi` em código novo,
   scraping ligado por padrão, ou qualquer automação de follow/like/DM.
-- Antes de concluir: `make test-unit` (consertar `test_ai_routes.py` na F0)
-  e, se tocou em rota, teste com `app.test_client()`.
+- Antes de concluir: `make test-unit` (roda dentro do container; o CI roda o
+  mesmo) e, se tocou em rota, teste com `app.test_client()`; se tocou em
+  template ou CSS, `/verificar-site`.
+- Tooling do Claude Code em `.claude/` (2026-10-22): `settings.json` com
+  allowlist de comandos de leitura, `ask` nos targets destrutivos, hook que
+  nega `git add/commit` de segredos e hook que roda `make test-unit` após
+  editar `.py` em `services/site`; `agents/` (backend, frontend, tunelador:
+  subagentes curtos que apontam para este arquivo); `skills/verificar-site`.
+  Mudou algo aqui? Atualize o subagente correspondente.
 - Commits em português, prefixados pela fase (`F0: tira ml_tokens.json do git`).
   A árvore está suja com o trabalho da tag ES: não misturar com a F0;
   commitar o ES primeiro (sem o `ml_tokens.json`).
@@ -381,7 +431,7 @@ monólito estar limpo.
 
 | Confiável | Desatualizado ou contraditório |
 |---|---|
-| `README.md` (fluxo diário e make targets), `Makefile` (`make help`), `agents/MAPA_AGENTES.md` (lista de agentes; mas atribui LLM/Graph que são mock/instagrapi), `agents/shared/endpoints.md` (rotas IG certas; prefixos `/price_validator` e `/ai/ingest-url` errados), `docs/instagram/INSTAGRAM_STATUS.md` (honesto), `CRITICAS.md` (ainda válido), `docs/conceito.md` (marca) | `docs/instagram/RESUMO_INSTAGRAM.md` ("100% funcional"), `INSTAGRAM_AUTO_POST.md`, `docs/scripts/CHECKLIST_IMPLEMENTACAO.md` ("pronto para produção"), `docs/DefineMe-scripts.md` (targets inexistentes), `docs/DefineMe-agents.md`, `docs/integrações/INTEGRACAO_SHOPEE.md` ("totalmente funcional"), `IMPLEMENTACAO_OPCAO_B.md`, `IMPLEMENTACAO_TUNNEL_COMPARTILHADO.md`, `SOLUCAO_502_*`, `docs/marca/conceito.md` e `docs/conceito eng_visual.md` (cópias idênticas de `docs/conceito.md`) |
+| `README.md` (fluxo diário e make targets), `Makefile` (`make help`), `.claude/agents/*.md` e `.claude/skills/verificar-site` (tooling do Claude Code, 2026-10-22), `docs/instagram/INSTAGRAM_STATUS.md` (honesto), `CRITICAS.md` (ainda válido), `docs/conceito.md` (marca) | `agents/*.agent.md`, `agents/MAPA_AGENTES.md` e `agents/shared/*.md` (auditados em 2026-10-22: nenhuma ferramenta os lê; ~3,6k linhas com `/price_validator`, `ingestion:5003`/`retrieval:5004` e proxy Nginx de `/sync` que não existem; o que valia foi para a §2.10; arquivar na F0), `docs/instagram/RESUMO_INSTAGRAM.md` ("100% funcional"), `INSTAGRAM_AUTO_POST.md`, `docs/scripts/CHECKLIST_IMPLEMENTACAO.md` ("pronto para produção"), `docs/DefineMe-scripts.md` (targets inexistentes), `docs/DefineMe-agents.md`, `docs/integrações/INTEGRACAO_SHOPEE.md` ("totalmente funcional"), `IMPLEMENTACAO_OPCAO_B.md`, `IMPLEMENTACAO_TUNNEL_COMPARTILHADO.md`, `SOLUCAO_502_*`, `docs/marca/conceito.md` e `docs/conceito eng_visual.md` (cópias idênticas de `docs/conceito.md`) |
 
 ---
 

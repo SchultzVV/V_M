@@ -1,0 +1,78 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git branch*)",
+      "Bash(git show*)",
+      "Bash(git ls-files*)",
+      "Bash(make help*)",
+      "Bash(make links*)",
+      "Bash(make check-tokens*)",
+      "Bash(make test-unit*)",
+      "Bash(make test*)",
+      "Bash(docker ps*)",
+      "Bash(docker logs*)",
+      "Bash(docker compose ps*)",
+      "Bash(docker exec site python -m pytest*)",
+      "Bash(docker exec -i site python -m pytest*)",
+      "Bash(docker exec -i site python - < .claude/skills/verificar-site/scripts/verificar_site.py*)",
+      "Bash(docker exec -i site python - --* < .claude/skills/verificar-site/scripts/verificar_site.py*)",
+      "Bash(docker cp site:/tmp/verificar-site*)",
+      "Bash(curl -sk https://localhost:5555/*)",
+      "Bash(curl -s http://localhost:5555/*)",
+      "Bash(ls*)",
+      "Bash(wc*)",
+      "Bash(stat*)",
+      "Bash(find . -name*)",
+      "Bash(find . -type*)"
+    ],
+    "ask": [
+      "Bash(make down-purge*)",
+      "Bash(make prd-down*)",
+      "Bash(make reprice-all*)",
+      "Bash(docker compose down -v*)",
+      "Bash(docker volume rm*)",
+      "Bash(git push*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./services/site/.env)",
+      "Read(./services/site/config/ml_tokens.json)",
+      "Read(./services/site/config/instagram_session.json)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.pem.bak)",
+      "Read(./certs/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git *)",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/bloqueia-segredos.sh\"",
+            "timeout": 15,
+            "statusMessage": "Conferindo segredos no git..."
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/testa-site.sh\"",
+            "timeout": 120,
+            "statusMessage": "make test-unit no container..."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -593,6 +593,9 @@ test-api:  ## Testa chamada à API do Mercado Livre com token atual
 # 📦  PREPARE — Scraping / API de produto
 # ============================================================
 
+_require-site:  # falha rápido se o container site não estiver de pé (não chama compose up: isso recriaria o site e subiria o hsmart)
+	@docker ps --format '{{.Names}}' | grep -qx site || { echo "❌ container site não está rodando. Suba com: make serve-cloudflare"; exit 1; }
+
 _ensure-site:
 	@if ! docker ps --format '{{.Names}}' | grep -q '^site$$'; then \
 		echo "🛠️  Subindo container site..."; \
@@ -1059,14 +1062,17 @@ prd-up-ghcr:  ## Sobe produção usando imagem do GHCR
 # 🧪  TESTES
 # ============================================================
 
-test:  ## Roda todos os testes
-	PYTHONPATH=. pytest tests/ --disable-warnings -v
+test:  ## Roda todos os testes (dentro do container site)
+	@$(MAKE) -s _require-site
+	@docker exec site python -m pytest tests -q --tb=short -p no:cacheprovider
 
-test-unit:  ## Testes unitários
-	PYTHONPATH=. pytest tests/unit --disable-warnings -v
+test-unit:  ## ⭐ Testes unitários (services/site/tests/unit, dentro do container; o CI roda o mesmo)
+	@$(MAKE) -s _require-site
+	@docker exec site python -m pytest tests/unit -q --tb=short -p no:cacheprovider
 
-test-integration:  ## Testes de integração
-	PYTHONPATH=. pytest tests/integration --disable-warnings -v
+test-integration:  ## Testes de integração (pasta tests/integration ainda não existe)
+	@$(MAKE) -s _require-site
+	@docker exec site python -m pytest tests/integration -q --tb=short -p no:cacheprovider
 
 test-info-scrap:  ## Testa serviço OCR / extração
 	@$(MAKE) -s _ensure-info-scrap

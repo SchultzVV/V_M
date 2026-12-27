@@ -343,8 +343,11 @@ def product_detail(product_id):
         except ValueError: return 0.0
 
     product_dict['price'] = _to_float(product_dict.get('price'))
-    if product_dict.get('old_price'):
-        product_dict['old_price'] = _to_float(product_dict.get('old_price'))
+    # to_dict() expõe o preço antigo como string em 'oldPrice'; o template usa
+    # 'old_price' e o seo_service usa 'oldPrice' — os dois precisam ser float.
+    old_raw = product_dict.get('old_price') or product_dict.get('oldPrice')
+    product_dict['old_price'] = _to_float(old_raw) if old_raw else 0.0
+    product_dict['oldPrice'] = product_dict['old_price']
 
     # Gerar schema.org do produto
     product_schema = seo_service.generate_product_schema(product_dict)

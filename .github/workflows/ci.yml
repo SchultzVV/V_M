@@ -1,70 +1,33 @@
-# .github/workflows/deploy.yml
-name: CI/CD
+# CI do DEF: roda os mesmos testes unitários que `make test-unit` executa
+# dentro do container `site`, aqui com pip direto (os testes não precisam de
+# banco, MinIO nem Playwright). Deploy fica fora do CI por enquanto
+# (CLAUDE.md §2.1: produção nunca rodou).
+name: CI
 
 on:
   push:
+    branches: [main, dev-front]
+  pull_request:
     branches: [main]
 
 jobs:
-  build-test:
+  test-unit:
+    name: Testes unitários (services/site)
     runs-on: ubuntu-latest
-    env:
-      GITHUB_USERNAME: ${{ github.actor }}
-      GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
-
+    defaults:
+      run:
+        working-directory: services/site
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.10'
+          cache: pip
+          cache-dependency-path: services/site/requirements-dev.txt
 
-      - name: Install deps
-        run: |
-          pip install -r services/site/requirements-dev.txt
-          pip install pytest
+      - name: Instala dependências
+        run: pip install -r requirements-dev.txt
 
-      # - name: Run tests
-        # run: make local-tests
-
-  push-image:
-    needs: build-test
-    runs-on: ubuntu-latest
-    env:
-      GITHUB_USERNAME: ${{ github.actor }}
-      GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
-      TAG: latest
-
-    steps:
-    - uses: actions/checkout@v3
-
-    - name: Install docker-compose
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y docker-compose
-
-    - name: Login to GHCR
-      run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-
-    - name: Install ngrok
-      run: |
-        wget https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz
-        tar -xvzf ngrok-v3-stable-linux-amd64.tgz
-        sudo mv ngrok /usr/local/bin
-
-    - name: Configure ngrok authtoken
-      run: ngrok config add-authtoken ${{ secrets.NGROK_TKN }}
-
-    - name: Start site with ngrok
-      run: make serve-ngrok
-
-  # deploy-render:
-  #   needs: push-image
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - name: Trigger Render Deploy
-  #       env:
-  #         DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
-  #       run: |
-  #         curl -X POST "$DEPLOY_HOOK"
+      - name: pytest tests/unit (= make test-unit)
+        run: python -m pytest tests/unit -q --tb=short

@@ -25,16 +25,7 @@
   </header>
 
   <div class="def-catalogue">
-    <nav class="nav-buttons">
-      <button class="nav-btn" onclick="window.location.href='/'" style="background: var(--neon-green-dim); color: var(--neon-green);">🏠 Home</button>
-      <button class="nav-btn" onclick="window.location.href='/catalogo'">Todos</button>
-      <button class="nav-btn" onclick="window.location.href='/secao1'">Casa &amp; Decoração</button>
-      <button class="nav-btn" onclick="window.location.href='/secao2'">Moda &amp; Estilo</button>
-      <button class="nav-btn" onclick="window.location.href='/secao3'">Eletrônicos</button>
-      <button class="nav-btn" onclick="window.location.href='/secao4'">PetShop</button>
-      <button class="nav-btn active" onclick="window.location.href='/secao5'">Esportes</button>
-      <button class="nav-btn" onclick="window.location.href='/ai/'">✦ Assistente</button>
-    </nav>
+    {% with nav_active='secao5' %}{% include '_nav.html' %}{% endwith %}
     <div class="subcategory-buttons">
       <button class="subcat-btn active" onclick="filterBySubcategory('todos', this)">🏅 Todos</button>
       <button class="subcat-btn" onclick="filterBySubcategory('futebol', this)">⚽ Futebol</button>
@@ -338,7 +329,12 @@
       .then(res => res.json())
       .then(data => {
         allProducts = data.items || data;
-        filterBySubcategory('todos', document.querySelector('.subcat-btn.active'));
+        // ?sub=<chave> (link do painel lateral) abre direto na subcategoria
+        const wantedSub = new URLSearchParams(location.search).get('sub');
+        const wantedBtn = /^[a-z0-9-]+$/.test(wantedSub || '')
+          ? document.querySelector(`.subcat-btn[onclick*="'${wantedSub}'"]`)
+          : null;
+        filterBySubcategory(wantedBtn ? wantedSub : 'todos', wantedBtn || document.querySelector('.subcat-btn.active'));
       })
       .catch(err => console.error('Erro ao carregar produtos:', err));
     

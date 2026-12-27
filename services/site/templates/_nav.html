@@ -1,0 +1,112 @@
+{#
+  Barra de navegação + painel lateral (esquerda) com categorias e subcategorias.
+  Uso em cada página:
+    {% with nav_active='secao3' %}{% include '_nav.html' %}{% endwith %}
+  nav_active: 'catalogo' | 'secao1' .. 'secao5' | 'ai' | vazio (página de produto)
+  Subcategoria ativa vem de ?sub= na URL (ex.: /secao3?sub=tv).
+  As chaves das subcategorias precisam bater com filterBySubcategory() em secaoN.html.
+#}
+{% set nav_categories = [
+  {'key': 'secao1', 'href': '/secao1', 'icon': '🏠', 'label': 'Casa & Decoração', 'subs': [
+    ('banheiro', '🚿', 'Banheiro'), ('sala', '🛋️', 'Sala'), ('quarto', '🛏️', 'Quarto'),
+    ('cozinha', '🍳', 'Cozinha'), ('corredor', '🚪', 'Corredor'), ('garagem', '🚗', 'Garagem'),
+    ('sacada', '🌿', 'Sacada'), ('area-servico', '🧺', 'Área de Serviço')]},
+  {'key': 'secao2', 'href': '/secao2', 'icon': '✨', 'label': 'Moda & Estilo', 'subs': [
+    ('feminino', '👗', 'Feminino'), ('masculino', '👔', 'Masculino'), ('infantil', '👶', 'Infantil'),
+    ('calcados', '👟', 'Calçados'), ('acessorios', '💍', 'Acessórios'), ('bolsas', '👜', 'Bolsas'),
+    ('relogios', '⌚', 'Relógios')]},
+  {'key': 'secao3', 'href': '/secao3', 'icon': '📱', 'label': 'Eletrônicos', 'subs': [
+    ('smartphones', '📱', 'Smartphones'), ('computadores', '💻', 'Computadores'), ('audio', '🎧', 'Áudio'),
+    ('tv', '📺', 'TVs'), ('games', '🎮', 'Games'), ('cameras', '📷', 'Câmeras'),
+    ('smartwatch', '⌚', 'Smartwatch'), ('acessorios', '🔌', 'Acessórios')]},
+  {'key': 'secao4', 'href': '/secao4', 'icon': '🐾', 'label': 'PetShop', 'subs': [
+    ('caes', '🐶', 'Cães'), ('gatos', '🐱', 'Gatos'), ('racao', '🍖', 'Ração'),
+    ('brinquedos', '🧸', 'Brinquedos'), ('higiene', '🛁', 'Higiene'), ('acessorios', '🦴', 'Acessórios'),
+    ('saude', '💉', 'Saúde')]},
+  {'key': 'secao5', 'href': '/secao5', 'icon': '🏅', 'label': 'Esportes', 'subs': [
+    ('futebol', '⚽', 'Futebol'), ('corrida', '🏃', 'Corrida'), ('academia', '🏋️', 'Academia'),
+    ('natacao', '🏊', 'Natação'), ('ciclismo', '🚴', 'Ciclismo'), ('tenis', '🎾', 'Tênis'),
+    ('esportes-radicais', '🧗', 'Radicais'), ('acessorios', '🎽', 'Acessórios')]},
+] %}
+{% set nav_active = nav_active | default('') %}
+{% set nav_sub = request.args.get('sub', '') %}
+{% set nav_current = nav_categories | selectattr('key', 'equalto', nav_active) | first %}
+
+<nav class="nav-buttons" aria-label="Navegação">
+  <button class="nav-btn nav-menu-btn" type="button" id="navMenuBtn" aria-controls="navPanel" aria-expanded="false">
+    <span class="nav-burger" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span>Categorias</span>
+  </button>
+  <a class="nav-btn nav-home" href="/">🏠 Home</a>
+  {% if nav_active == 'catalogo' %}
+  <a class="nav-btn active" href="/catalogo" aria-current="page">Todos</a>
+  {% elif nav_current %}
+  <a class="nav-btn active" href="{{ nav_current.href }}" aria-current="page">{{ nav_current.icon }} {{ nav_current.label }}</a>
+  {% endif %}
+  <a class="nav-btn{% if nav_active == 'ai' %} active{% endif %}" href="/ai/"{% if nav_active == 'ai' %} aria-current="page"{% endif %}>✦ Assistente</a>
+</nav>
+
+<div class="nav-backdrop" id="navBackdrop" hidden></div>
+<aside class="nav-panel" id="navPanel" aria-label="Categorias e subcategorias">
+  <div class="nav-panel-head">
+    <span class="nav-panel-title">// Categorias</span>
+    <button class="nav-panel-close" type="button" id="navPanelClose" aria-label="Fechar menu">✕</button>
+  </div>
+
+  <a class="nav-panel-link{% if nav_active == 'catalogo' %} active{% endif %}" href="/catalogo">Todos os produtos</a>
+
+  {% for cat in nav_categories %}
+  {% set cat_active = cat.key == nav_active %}
+  <details class="nav-panel-group{% if cat_active %} active{% endif %}"{% if cat_active %} open{% endif %}>
+    <summary>
+      <span>{{ cat.icon }} {{ cat.label }}</span>
+      <span class="nav-panel-caret" aria-hidden="true">▾</span>
+    </summary>
+    <ul class="nav-panel-subs">
+      <li><a class="nav-panel-sub{% if cat_active and not nav_sub %} active{% endif %}" href="{{ cat.href }}">Ver tudo</a></li>
+      {% for key, icon, label in cat.subs %}
+      <li><a class="nav-panel-sub{% if cat_active and nav_sub == key %} active{% endif %}" href="{{ cat.href }}?sub={{ key }}">{{ icon }} {{ label }}</a></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endfor %}
+
+  <div class="nav-panel-foot">
+    <a class="nav-panel-link{% if nav_active == 'ai' %} active{% endif %}" href="/ai/">✦ Assistente</a>
+  </div>
+</aside>
+
+<script>
+  (function () {
+    var btn = document.getElementById('navMenuBtn');
+    var panel = document.getElementById('navPanel');
+    var backdrop = document.getElementById('navBackdrop');
+    var closeBtn = document.getElementById('navPanelClose');
+    if (!btn || !panel || !backdrop || !closeBtn) return;
+    var lastFocus = null;
+
+    function isOpen() { return panel.classList.contains('open'); }
+    function open() {
+      lastFocus = document.activeElement;
+      panel.classList.add('open');
+      backdrop.hidden = false;
+      document.body.classList.add('nav-panel-open');
+      btn.setAttribute('aria-expanded', 'true');
+      closeBtn.focus();
+    }
+    function close() {
+      panel.classList.remove('open');
+      backdrop.hidden = true;
+      document.body.classList.remove('nav-panel-open');
+      btn.setAttribute('aria-expanded', 'false');
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+
+    btn.addEventListener('click', function () { isOpen() ? close() : open(); });
+    closeBtn.addEventListener('click', close);
+    backdrop.addEventListener('click', close);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && isOpen()) close();
+    });
+  })();
+</script>
